@@ -1,7 +1,7 @@
 import { MODEL_ID } from './model';
 import { textModel, modelBase } from './text-model';
 export type Message = { role: 'user' | 'assistant'; content: string };
-const CHAT_KEY = 'magic-laborer-box.chat.v1';
+const CHAT_KEY = 'magic-thinking-box.chat.v1';
 
 export function readChat(): Message[] {
   const saved: unknown = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]');

@@ -1,4 +1,4 @@
-# Magic Laborer Box: first version
+# Magic Thinking Box
 
 1. Copy MagicTalkingBox into its own MagicLaborerBox repository, keeping the working model loaders and offline cache.
 2. Use a private Google Sheet as the assignment and results inbox. The cloud supervisor writes small jobs and later reviews results through connected Google Sheets tools.

@@ -17,7 +17,7 @@ async function filesIn(directory) {
 const files = (await filesIn('dist')).sort();
 const hash = createHash('sha256');
 for (const file of files) hash.update(await readFile(file));
-const cache = `magic-laborer-app-${hash.digest('hex').slice(0, 16)}`;
+const cache = `magic-thinking-app-${hash.digest('hex').slice(0, 16)}`;
 const urls = files.map(file => './' + path.relative('dist', file).split(path.sep).join('/'));
 // Precache the entire bundled app, including the inference web worker. No CDN
 // scripts/fonts are needed after installation. Model caches survive app updates.
@@ -28,7 +28,7 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('magic-laborer-app-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('magic-thinking-app-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);

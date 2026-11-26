@@ -1,6 +1,27 @@
 const HEADERS = ['Job ID', 'Status', 'Instructions', 'Input', 'Output format', 'Max output tokens', 'Result', 'Worker', 'Lease until', 'Lease token', 'Attempts', 'Model', 'Finish reason', 'Updated', 'Error', 'Review'];
 const LEASE_MS = 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
+
+function initializeThinkingQueue() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const jobs = spreadsheet && spreadsheet.getSheetByName('Jobs');
+  if (!jobs) throw new Error('Open Apps Script from the Thinking Box queue sheet, then run this function.');
+  validateHeaders_(jobs);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const boundId = props.getProperty('SPREADSHEET_ID');
+    if (boundId && boundId !== spreadsheet.getId()) throw new Error('This bridge is already configured for another spreadsheet.');
+    props.setProperties({
+      SPREADSHEET_ID: spreadsheet.getId(),
+      ALLOWED_ORIGIN: props.getProperty('ALLOWED_ORIGIN') || 'http://localhost:5173',
+      WORKER_TOKEN: props.getProperty('WORKER_TOKEN') || Utilities.getUuid() + Utilities.getUuid(),
+    });
+  } finally { lock.releaseLock(); }
+}
+
 function leaseMs_(value) {
   if (value == null || String(value).trim() === '') return LEASE_MS;
   const ms = Number(value) * 60 * 60 * 1000;
@@ -11,7 +32,7 @@ function leaseMs_(value) {
 function doGet(e) {
   const origin = PropertiesService.getScriptProperties().getProperty('ALLOWED_ORIGIN');
   if (!origin || e.parameter.origin !== origin || !/^[a-f0-9-]{36}$/.test(e.parameter.channel || '')) {
-    return HtmlService.createHtmlOutput('Open this bridge through Magic Laborer Box.');
+    return HtmlService.createHtmlOutput('Open this bridge through Magic Thinking Box.');
   }
   const page = HtmlService.createTemplateFromFile('Bridge');
   page.config = JSON.stringify({ origin: origin, channel: e.parameter.channel });
@@ -44,7 +65,7 @@ function queueRequest(request) {
     const ids = rows.filter(r => r[0]).map(r => String(r[0]));
     if (new Set(ids).size !== ids.length) throw new Error('Duplicate Job IDs. Give every row a unique ID.');
     const now = Date.now();
-    if (request.action === 'ping') return { ok: true, recoveryVersion: 1, spreadsheetUrl: ss.getUrl(), ready: rows.filter(r => r[1] === 'Ready').length };
+    if (request.action === 'ping') return { ok: true, box: 'magic-thinking-box', recoveryVersion: 1, spreadsheetUrl: ss.getUrl(), ready: rows.filter(r => r[1] === 'Ready').length };
     // Persist cancellation before releasing: a delayed claim must never resurrect it.
     const claimKey = request.claimId ? 'claim-cancelled:' + request.worker + ':' + request.claimId : '';
     if (request.claimId && !/^[a-f0-9-]{36}$/.test(request.claimId)) throw new Error('Invalid claim ID.');

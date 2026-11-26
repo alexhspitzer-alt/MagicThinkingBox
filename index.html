@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#111716" />
   <meta name="description" content="A local AI workstation. Download once, chat and draw offline with your own GPU." />
-  <title>Magic Laborer Box</title>
+  <title>Magic Thinking Box</title>
 </head>
 <body>
   <main>
-    <header><span class="eyebrow">LOCAL AI WORKER · V0.2</span><h1>Magic Laborer Box<span class="cursor">_</span></h1><p>Cloud assignments. Local work. Shared results.</p></header>
+    <header><span class="eyebrow">LOCAL AI WORKER · V0.2</span><h1>Magic Thinking Box<span class="cursor">_</span></h1><p>Local chat, drawing, and a dedicated Google job queue.</p></header>
     <section class="panel" aria-label="Device and model">
       <div class="model-picker"><label for="mode-select">Generate<select id="mode-select"><option value="text">Text / chat</option><option value="image">Image / drawing</option></select></label><label for="model-select">Model<select id="model-select"></select></label></div>
       <p id="model-description" class="hint model-description"></p>
@@ -34,7 +34,11 @@
       <p class="hint">Connect, load a text model above, then start. Keep this tab open and visible. Jobs and results sync to your Sheet; inference runs here.</p>
       <label for="queue-url">Apps Script web app URL<input id="queue-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
       <div class="model-picker"><label for="queue-key">Worker key<input id="queue-key" type="password" autocomplete="off" placeholder="From the bridge’s private project settings"></label><label for="queue-worker">Worker ID<input id="queue-worker" maxlength="100" autocomplete="off"></label></div>
-      <p class="hint">The worker key stays in memory and must be entered after a reload. Use a different ID on each device.</p>
+      <p class="hint">This browser remembers your worker key after connecting. Use a different ID on each device.</p>
+      <label for="queue-temperature">Job temperature override
+        <input id="queue-temperature" type="number" inputmode="decimal" min="0" max="2" step="any" placeholder="Use job setting" aria-describedby="queue-temperature-hint">
+      </label>
+      <p id="queue-temperature-hint" class="hint">Enter 0–2 for queued jobs on this worker. Leave blank to use each job’s temperature. Pause the worker to change it.</p>
       <div class="queue-actions"><button id="queue-connect">Connect</button><button id="queue-start" disabled>Start worker</button><button id="queue-pause" class="secondary" disabled>Pause after job</button><a id="queue-sheet" target="_blank" rel="noopener noreferrer" hidden>Open queue sheet ↗</a></div>
       <p id="queue-status" role="status">Connect your Google queue to begin.</p>
       <p id="queue-job"></p><pre id="queue-output" aria-label="Current job output"></pre>

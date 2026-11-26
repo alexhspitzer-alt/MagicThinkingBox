@@ -1,25 +1,32 @@
 import { QueueClient, type Job } from './queue-client';
 import { element } from './ui';
-const SETTINGS = 'magic-laborer.settings.v1', OUTBOX = 'magic-laborer.outbox.v1';
-const RETAINED = 'magic-laborer.retained-result.v1';
-const CLAIM = 'magic-laborer.claim.v1';
-const KEY_COOKIE = 'magic-laborer.worker-key.v1';
+const SETTINGS = 'magic-thinking.settings.v1', OUTBOX = 'magic-thinking.outbox.v1';
+const RETAINED = 'magic-thinking.retained-result.v1';
+const CLAIM = 'magic-thinking.claim.v1';
+const KEY_COOKIE = 'magic-thinking.worker-key.v1';
+const TEMPERATURE = 'magic-thinking.temperature.v1';
 type Result = { jobId: string; lease: string; status: string; result: string; model: string; finishReason: string; error: string; endpoint: string; worker: string };
-type Host = { available: () => boolean; generate: (job: Job, onText: (text: string) => void) => Promise<{ finishReason: string | null; model: string }>; lock: (locked: boolean) => void };
+type Host = {
+  available: () => boolean;
+  generate: (job: Job, onText: (text: string) => void, temperatureOverride?: number) => Promise<{ finishReason: string | null; model: string }>;
+  lock: (locked: boolean) => void;
+};
 export function installLaborer(host: Host) {
   let client: QueueClient | undefined, active = false, pauseRequested = false, wake: WakeLockSentinel | undefined;
   let endpoint = '', worker = '', connected = false;
   let singleTabLock: (() => void) | undefined;
   const status = (text: string) => { element('queue-status').textContent = text; };
+  const temperature = element<HTMLInputElement>('queue-temperature');
   const controls = () => {
     element<HTMLButtonElement>('queue-connect').disabled = active;
     element<HTMLButtonElement>('queue-start').disabled = active || !connected;
     element<HTMLButtonElement>('queue-pause').disabled = !active;
     for (const id of ['queue-url', 'queue-key', 'queue-worker']) element<HTMLInputElement>(id).disabled = active;
+    temperature.disabled = active;
   };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS) || '{}');
-    element<HTMLInputElement>('queue-url').value = saved.endpoint || 'https://script.google.com/macros/s/AKfycbx93cQePRgC3-isSxCseAazz0Q2shopdXaEzGQs5uFyvsLaPGxPrtSzHRr0L42uVKOf/exec';
+    element<HTMLInputElement>('queue-url').value = saved.endpoint || '';
     element<HTMLInputElement>('queue-worker').value = saved.worker || `box_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
     if (localStorage.getItem(OUTBOX)) status('A saved result is waiting. Connect to its queue, then start to retry the upload.');
   } catch { status('Saved queue settings could not be read.'); }
@@ -27,6 +34,13 @@ export function installLaborer(host: Host) {
     const savedKey = document.cookie.split(';').map(part => part.trim()).find(part => part.startsWith(`${KEY_COOKIE}=`));
     if (savedKey) element<HTMLInputElement>('queue-key').value = decodeURIComponent(savedKey.slice(KEY_COOKIE.length + 1));
   } catch { /* A blocked or malformed cookie must not prevent connecting. */ }
+  try { temperature.value = localStorage.getItem(TEMPERATURE) ?? ''; }
+  catch { /* The override also works without local storage. */ }
+  temperature.addEventListener('input', () => {
+    if (!temperature.validity.valid) return;
+    try { localStorage.setItem(TEMPERATURE, temperature.value); }
+    catch { /* Keep the override for this page if saving fails. */ }
+  });
   controls();
   element('queue-connect').addEventListener('click', async () => {
     if (active) return;
@@ -38,6 +52,7 @@ export function installLaborer(host: Host) {
       if (!token || !/^[a-zA-Z0-9_-]{1,100}$/.test(worker)) throw new Error('Enter a worker key and an ID using letters, numbers, underscores or hyphens.');
       client = new QueueClient(endpoint, token, worker); status('Connecting to Google…');
       const info = await client.request('ping');
+      if (info.box !== 'magic-thinking-box') throw new Error('Use the Magic Thinking Box bridge URL.');
       if (info.recoveryVersion !== 1) throw new Error('Update the Google queue bridge deployment before using this worker: claim recovery is not installed.');
       localStorage.setItem(SETTINGS, JSON.stringify({ endpoint, worker }));
       try {
@@ -83,7 +98,7 @@ export function installLaborer(host: Host) {
     }
     if (!response || response.stale) {
       // Save a separate copy before releasing; late results may not overwrite a new owner.
-      localStorage.setItem(`magic-laborer.retained.${result.lease}`, saved);
+      localStorage.setItem(`magic-thinking.retained.${result.lease}`, saved);
       localStorage.setItem(RETAINED, saved);
       status('Repeated upload errors. Result backed up; releasing the job for another attempt…');
       const released = await releaseClaim(result.lease);
@@ -99,7 +114,7 @@ export function installLaborer(host: Host) {
     const result = localStorage.getItem(OUTBOX) || localStorage.getItem(RETAINED);
     if (!result) { status('No pending result to download.'); return; }
     const url = URL.createObjectURL(new Blob([result], { type: 'application/json' }));
-    const link = document.createElement('a'); link.href = url; link.download = 'laborer-pending-result.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const link = document.createElement('a'); link.href = url; link.download = 'thinking-pending-result.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   element('queue-discard').addEventListener('click', () => {
     if (active || !localStorage.getItem(OUTBOX)) return;
@@ -108,16 +123,18 @@ export function installLaborer(host: Host) {
   element('queue-pause').addEventListener('click', () => { pauseRequested = true; status('Pausing after the current job and upload…'); controls(); });
   element('queue-start').addEventListener('click', async () => {
     if (active || !client || !connected) return;
+    if (!temperature.reportValidity()) { status('Enter a job temperature from 0 to 2 or leave it blank.'); return; }
+    const temperatureOverride = temperature.value === '' ? undefined : temperature.valueAsNumber;
     if (!host.available()) { status('Load a text model before starting the worker.'); return; }
     let acquire: (() => void) | undefined;
     if (!navigator.locks) { status('This browser needs Web Locks to prevent duplicate workers. Use a current browser.'); return; }
     const lockReady = new Promise<boolean>(resolve => {
-      void navigator.locks.request('magic-laborer-worker', { ifAvailable: true }, async lock => {
+      void navigator.locks.request('magic-thinking-worker', { ifAvailable: true }, async lock => {
         if (!lock) { resolve(false); return; }
         resolve(true); await new Promise<void>(release => { acquire = release; });
       });
     });
-    if (!await lockReady) { status('Another laborer tab is already running on this device.'); return; }
+    if (!await lockReady) { status('Another Thinking Box worker is already running in this browser.'); return; }
     if (!host.available()) { acquire?.(); status('Wait for the current operation to finish.'); return; }
     singleTabLock = acquire;
     active = true; pauseRequested = false; host.lock(true); controls();
@@ -170,7 +187,7 @@ export function installLaborer(host: Host) {
         }, 60000);
         let output = '', error = '', finishReason = '', model = '', resultStatus = 'Done';
         try {
-          const result = await host.generate(job, text => { output += text; element('queue-output').textContent = output; });
+          const result = await host.generate(job, text => { output += text; element('queue-output').textContent = output; }, temperatureOverride);
           finishReason = result.finishReason || ''; model = result.model;
           if (!output.trim() || finishReason !== 'stop') { resultStatus = 'Needs review'; error = 'Empty, interrupted or truncated output.'; }
           if (job.format.toLowerCase() === 'json') {

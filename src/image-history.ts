@@ -2,7 +2,7 @@ export type SavedImage = { id: string; prompt: string; model: string; blob: Blob
 let database: Promise<IDBDatabase> | undefined;
 function openDatabase() {
   return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('magic-box-images', 1);
+    const request = indexedDB.open('magic-thinking-box-images', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('images', { keyPath: 'id' });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

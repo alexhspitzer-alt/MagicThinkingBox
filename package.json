@@ -1,5 +1,5 @@
 {
-  "name": "magiclaborerbox",
+  "name": "magicthinkingbox",
   "version": "0.2.0",
   "description": "A local WebGPU worker for a shared Google Sheets job queue",
   "scripts": {
@@ -11,16 +11,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/alexhspitzer-alt/MagicLaborerBox.git"
+    "url": "git+https://github.com/alexhspitzer-alt/MagicThinkingBox.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/alexhspitzer-alt/MagicLaborerBox/issues"
+    "url": "https://github.com/alexhspitzer-alt/MagicThinkingBox/issues"
   },
-  "homepage": "https://alexhspitzer-alt.github.io/MagicLaborerBox/",
+  "homepage": "https://github.com/alexhspitzer-alt/MagicThinkingBox",
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
     "@mlc-ai/web-llm": "0.2.85",
