@@ -111,3 +111,9 @@ A complete Google outage still requires connectivity before any server claim can
 Deploy the updated `google/Code.gs` to the existing Apps Script deployment **before**
 refreshing the worker. The new worker checks recovery protocol version 1 during
 connection and refuses an older bridge rather than silently leaving claims stranded.
+
+## Scene inquiry
+
+With the updated bridge deployed, connect the Thinking Box queue, load a text model, and choose **Start scene inquiry**. The model picks a book or movie and a specific scene. It keeps that goal for the run, asks its own questions about missing details, and uses the findings it reads back from Sheets to pick the next question and write the scene description.
+
+The bridge creates **Scene Memory** on first use. Its standing guidance in **B2** carries forward to new runs. **Scene Inquiry** logs the goal, questions, findings, stopping decision, and final description or error. Use **Run ID** and **Step** to follow a particular inquiry. The prototype allows up to five question attempts, skips exact repeats, and asks for at least two findings before writing the final paragraph. It uses the selected local model's recollection of the work.

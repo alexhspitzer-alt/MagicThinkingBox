@@ -208,6 +208,20 @@ export function installLaborer(host: Host) {
     finally { active = false; await wake?.release().catch(() => {}); wake = undefined; host.lock(false); singleTabLock?.(); singleTabLock = undefined; controls(); }
   });
   return {
+    sceneSession() {
+      if (!connected || !client) throw new Error('Connect the Google queue before starting a scene inquiry.');
+      const session = client;
+      return async (action: 'sceneRecall' | 'sceneRecord', fields: Record<string, unknown> = {}) => {
+        try { return await session.request(action, fields); }
+        catch (error) {
+          if (action === 'sceneRecall' && /unknown action|job no longer exists/i.test(String(error))) {
+            throw new Error('Update the Apps Script deployment to enable Scene Inquiry.');
+          }
+          if (!isTransient(error) || client !== session) throw error;
+          return session.request(action, fields);
+        }
+      };
+    },
     async recipeLog(action: 'recipeSave' | 'recipeFinish', fields: Record<string, unknown>) {
       if (!connected || !client) throw new Error('Connect the Google queue before running the recipe test.');
       return client.request(action, fields);

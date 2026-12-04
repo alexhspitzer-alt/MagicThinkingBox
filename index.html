@@ -44,6 +44,13 @@
       <p id="queue-job"></p><pre id="queue-output" aria-label="Current job output"></pre>
       <div class="queue-actions"><button id="queue-download" class="secondary">Download pending result</button><button id="queue-discard" class="secondary">Remove pending result</button></div>
     </section>
+    <section class="panel queue" aria-label="Scene inquiry">
+      <h2>Scene inquiry</h2>
+      <p class="hint">The model picks a scene from a book or movie, asks its own questions, and records its progress in the connected Google Sheet.</p>
+      <button id="scene-start" type="button" disabled>Start scene inquiry</button>
+      <p id="scene-status" role="status">Load a text model and connect the queue to start.</p>
+      <ol id="scene-trace"></ol>
+    </section>
     <section class="panel queue" aria-label="Live recipe test">
       <h2>Live recipe test</h2>
       <label for="recipe-query">Search Wikibooks Cookbook<input id="recipe-query" value="chocolate chip cookies" maxlength="100"></label>

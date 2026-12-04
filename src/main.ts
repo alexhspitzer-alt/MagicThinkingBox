@@ -1,4 +1,5 @@
 import { installLaborer } from './laborer';
+import { runSceneInquiry, type SceneEvent } from './scene-inquiry';
 import { findRecipe, parseVerdict } from './recipe-search';
 import type { Job } from './queue-client';
 import './style.css';
@@ -34,6 +35,7 @@ function controls(generating = false) {
   ui.controls(loaded, busy || laborerLocked, supported, generating);
   const recipeStart = element<HTMLButtonElement>('recipe-start');
   recipeStart.disabled = !loaded || mode !== 'text' || busy || laborerLocked;
+  element<HTMLButtonElement>('scene-start').disabled = recipeStart.disabled;
   if (!busy && !element('recipe-trace').hasChildNodes()) {
     element('recipe-status').textContent = recipeStart.disabled ? 'Load a text model to start.' : '';
   }
@@ -244,6 +246,57 @@ const laborer = installLaborer({
   available: () => supported && loaded && mode === 'text' && !busy,
   lock: value => { laborerLocked = value; controls(); },
   generate: generateJob,
+});
+
+element('scene-start').addEventListener('click', async () => {
+  if (!loaded || mode !== 'text' || busy || laborerLocked) return;
+  const status = element('scene-status');
+  const trace = element('scene-trace');
+  const connect = element<HTMLButtonElement>('queue-connect');
+  busy = true;
+  connect.disabled = true;
+  controls();
+  trace.replaceChildren();
+  const runId = crypto.randomUUID();
+  let step = 1;
+  let record: ((event: SceneEvent) => Promise<unknown>) | undefined;
+  try {
+    status.textContent = 'Opening scene memory in Sheets…';
+    const request = laborer.sceneSession();
+    await runSceneInquiry({
+      contextLimit: getModel(selected).contextTokens ?? CONTEXT_SIZE,
+      recall: async () => {
+        const reply = await request('sceneRecall');
+        if (typeof reply.guidance !== 'string') throw new Error('Sheets did not return scene memory.');
+        return reply.guidance;
+      },
+      record: record = async event => {
+        const reply = await request('sceneRecord', { runId, step, model: selected, ...event });
+        if (!reply.sceneMemory) throw new Error('Sheets did not acknowledge the scene step.');
+        step++;
+        const item = document.createElement('li');
+        item.textContent = [event.phase, event.detail, event.result].filter(Boolean).join(' — ');
+        trace.append(item);
+        return reply.sceneMemory;
+      },
+      generate: async (instructions, input, maxTokens) => {
+        status.textContent = 'Thinking about the scene…';
+        let output = '';
+        const result = await generateJob({ id: 'scene-inquiry', instructions, input, maxTokens }, delta => { output += delta; });
+        if (!output.trim() || result.finishReason !== 'stop') throw new Error('The model returned empty or incomplete output.');
+        return output.trim();
+      },
+    });
+    status.textContent = 'Scene inquiry complete. The trace and description are saved in Sheets.';
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    status.textContent = message;
+    await record?.({ phase: 'Error', detail: message.slice(0, 500) }).catch(() => {});
+  } finally {
+    busy = false;
+    connect.disabled = false;
+    controls();
+  }
 });
 
 element('recipe-start').addEventListener('click', async () => {

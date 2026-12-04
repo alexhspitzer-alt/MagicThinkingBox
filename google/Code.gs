@@ -56,6 +56,7 @@ function queueRequest(request) {
   lock.waitLock(10000);
   try {
     const ss = SpreadsheetApp.openById(props.getProperty('SPREADSHEET_ID'));
+    if (request.action === 'sceneRecall' || request.action === 'sceneRecord') return sceneInquiry_(ss, request);
     if (request.action === 'recipeCheck') return { ok: true };
     if (request.action === 'recipeSave' || request.action === 'recipeFinish') return recipeLog_(ss, request);
     const sheet = ss.getSheetByName('Jobs');
@@ -163,4 +164,68 @@ function recipeLog_(ss, request) {
   sheet.getRange(existing.getRow(), 9, 1, 2).setValues([[request.verdict, safeText_(request.reply)]]);
   SpreadsheetApp.flush();
   return { ok: true };
+}
+
+function sceneSheet_(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  if (!sheet.getLastRow()) {
+    sheet.appendRow(headers);
+    sheet.setFrozenRows(1);
+  }
+  if (sheet.getRange(1, 1, 1, headers.length).getValues()[0].join('|') !== headers.join('|')) {
+    throw new Error(name + ' headers have changed.');
+  }
+  return sheet;
+}
+
+function sceneInquiry_(ss, request) {
+  if (request.action === 'sceneRecall') {
+    const sheet = sceneSheet_(ss, 'Scene Memory', ['Topic', 'Standing guidance']);
+    if (sheet.getLastRow() === 1) {
+      sheet.appendRow(['Scenes', 'Keep to one scene and one version of the work. Use your own words.']);
+    }
+    SpreadsheetApp.flush();
+    return { guidance: String(sheet.getRange(2, 2).getValue()).trim().slice(0, 120) };
+  }
+
+  const phases = ['Goal', 'Question', 'Finding', 'Decision', 'Description', 'Error'];
+  const { runId, step, phase, detail, result = '', model = '' } = request;
+  if (!/^[0-9a-f-]{36}$/i.test(runId || '') || !Number.isInteger(step) || step < 1 || step > 20 ||
+      !phases.includes(phase) || typeof detail !== 'string' || detail.length > 500 ||
+      typeof result !== 'string' || result.length > 4000 || typeof model !== 'string' || model.length > 120) {
+    throw new Error('Invalid scene inquiry event.');
+  }
+
+  const sheet = sceneSheet_(ss, 'Scene Inquiry', ['Run ID', 'Step', 'Time', 'Worker', 'Model', 'Phase', 'Goal or question', 'Result']);
+  const last = sheet.getLastRow();
+  const events = last > 1
+    ? sheet.getRange(2, 1, last - 1, 1).createTextFinder(runId).matchEntireCell(true).findAll()
+      .map(cell => sheet.getRange(cell.getRow(), 1, 1, 8).getValues()[0]).sort((a, b) => a[1] - b[1])
+    : [];
+  const previous = events[events.length - 1];
+  const existing = events.find(row => row[1] === step);
+  if (existing) {
+    if (existing[3] !== request.worker || existing[5] !== phase ||
+        String(existing[6]) !== detail || String(existing[7]) !== result) {
+      throw new Error('This scene step is already recorded.');
+    }
+  } else {
+    if (step !== (previous ? previous[1] + 1 : 1) ||
+        (previous && (previous[3] !== request.worker || ['Description', 'Error'].includes(previous[5]))) ||
+        (previous ? phase === 'Goal' : !['Goal', 'Error'].includes(phase))) {
+      throw new Error('Scene inquiry steps must be recorded in order.');
+    }
+    const row = [runId, step, new Date().toISOString(), request.worker, model, phase, detail, result];
+    sheet.appendRow(row.map(value => typeof value === 'string' ? safeText_(value) : value));
+    SpreadsheetApp.flush();
+    events.push(row);
+  }
+  return {
+    sceneMemory: {
+      goal: events[0][5] === 'Goal' ? String(events[0][6]) : '',
+      findings: events.filter(row => row[5] === 'Finding' && row[7] && !/^unknown[.!]?$/i.test(String(row[7])))
+        .map(row => ({ question: String(row[6]), answer: String(row[7]) })),
+    },
+  };
 }
