@@ -158,7 +158,7 @@ test('scene inquiry uses saved findings, skips repeated questions and keeps one 
   let step = 0;
   const inputs = [];
   const answers = [
-    'Book | The Fellowship of the Ring | Frodo volunteers at the Council of Elrond',
+    'In the book The Fellowship of the Ring, Frodo volunteers at the Council of Elrond.',
     'Who volunteers?', 'Frodo volunteers to carry the Ring.',
     'Who volunteers?', 'Why does Frodo volunteer?', 'The council must find someone to carry the Ring to Mordor.',
     'READY', 'At the Council of Elrond, Frodo offers to carry the Ring to Mordor.',
