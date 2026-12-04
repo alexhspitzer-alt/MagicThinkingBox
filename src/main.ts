@@ -281,10 +281,19 @@ element('scene-start').addEventListener('click', async () => {
       },
       generate: async (instructions, input, maxTokens) => {
         status.textContent = 'Thinking about the scene…';
-        let output = '';
-        const result = await generateJob({ id: 'scene-inquiry', instructions, input, maxTokens }, delta => { output += delta; });
-        if (!output.trim() || result.finishReason !== 'stop') throw new Error('The model returned empty or incomplete output.');
-        return output.trim();
+        const limit = getModel(selected).contextTokens ?? CONTEXT_SIZE;
+        const inputBytes = new TextEncoder().encode([instructions.trim(), input.trim()].filter(Boolean).join('\n\n')).length;
+        const retryTokens = Math.max(maxTokens, Math.min(maxTokens * 2, limit - inputBytes - 128));
+        for (const [tokens, temperature] of [[maxTokens, 0.1], [retryTokens, 0.4]]) {
+          let output = '';
+          const reply = await generateJob({ id: 'scene-inquiry', instructions, input, maxTokens: tokens }, delta => { output += delta; }, temperature);
+          if (output.trim() && reply.finishReason === 'stop') return output.trim();
+          const failure = output.trim() ? 'incomplete output' : 'empty output';
+          const detail = `${reply.model} returned ${failure} (finish reason: ${reply.finishReason ?? 'unknown'}).`;
+          if (temperature === 0.4) throw new Error(detail);
+          status.textContent = `${detail} Retrying…`;
+        }
+        throw new Error('Scene inquiry generation did not complete.');
       },
     });
     status.textContent = 'Scene inquiry complete. The trace and description are saved in Sheets.';
