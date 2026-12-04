@@ -21,16 +21,15 @@ const normalize = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/g
 export async function runSceneInquiry({ contextLimit, recall, record, generate }: InquiryHost) {
   const preference = await recall();
   const selection = await generate(
-    'Choose one popular book or movie and one specific scene you know. Give the title, say Book or Movie, and identify the scene in one short line. Example: Movie | Jurassic Park | The first glimpse of the brachiosaurus.',
+    'In one short sentence, name a book or movie you know and a specific scene from it. Example: The first glimpse of the brachiosaurus in the movie Jurassic Park.',
     preference,
     90,
   );
-  const choice = selection.trim().split(/\r?\n/, 1)[0].split('|').map(part => part.trim());
-  const [medium, title, scene] = choice;
-  if (choice.length !== 3 || !/^(book|movie)$/i.test(medium) || !title || !scene || selection.length > 240) {
-    throw new Error('The model did not return a medium, title, and scene. Try again or choose a larger text model.');
+  const scene = selection.trim().replace(/\s+/g, ' ');
+  if (scene.length < 12 || scene.length > 400 || !/\p{L}/u.test(scene)) {
+    throw new Error('The scene choice was too short or too long. Choose a book or movie and one scene in a short sentence.');
   }
-  let memory = await record({ phase: 'Goal', detail: `Describe ${scene} in ${title} (the ${medium.toLowerCase()}).` });
+  let memory = await record({ phase: 'Goal', detail: `Describe this scene: ${scene}` });
   const encoder = new TextEncoder();
   function think(instructions: string, maxTokens: number, focus = '') {
     const head = `Primary goal: ${memory.goal}\n${focus}\nStanding guidance: ${preference}\nFindings:\n`;
