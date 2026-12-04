@@ -121,3 +121,68 @@ test('release cannot disturb completed work or another owner', () => {
   q2.request('releaseClaim', { claimId });
   assert.equal(q2.data[1][9], next.lease); assert.equal(q2.data[1][1], 'Working');
 });
+
+test('scene inquiry uses saved findings, skips repeated questions and keeps one goal', async () => {
+  const { runSceneInquiry } = await import('../src/scene-inquiry.ts');
+  const tabs = new Map();
+  const spreadsheet = {
+    getSheetByName: name => tabs.get(name),
+    insertSheet(name) {
+      const rows = [];
+      const sheet = {
+        rows,
+        appendRow: row => rows.push(row),
+        setFrozenRows() {},
+        getLastRow: () => rows.length,
+        getRange(row, column, height = 1, width = 1) {
+          const selected = rows.slice(row - 1, row - 1 + height);
+          return {
+            getValue: () => selected[0][column - 1],
+            getValues: () => selected.map(cells => cells.slice(column - 1, column - 1 + width)),
+            createTextFinder: value => ({
+              matchEntireCell: () => ({
+                findAll: () => selected.flatMap((cells, i) =>
+                  cells[column - 1] === value ? [{ getRow: () => row + i }] : []),
+              }),
+            }),
+          };
+        },
+      };
+      tabs.set(name, sheet);
+      return sheet;
+    },
+  };
+  const context = vm.createContext({ SpreadsheetApp: { flush() {} } });
+  vm.runInContext(readFileSync(new URL('../google/Code.gs', import.meta.url), 'utf8'), context);
+  const runId = crypto.randomUUID();
+  let step = 0;
+  const inputs = [];
+  const answers = [
+    'Book | The Fellowship of the Ring | Frodo volunteers at the Council of Elrond',
+    'Who volunteers?', 'Frodo volunteers to carry the Ring.',
+    'Who volunteers?', 'Why does Frodo volunteer?', 'The council must find someone to carry the Ring to Mordor.',
+    'READY', 'At the Council of Elrond, Frodo offers to carry the Ring to Mordor.',
+  ];
+  await runSceneInquiry({
+    contextLimit: 1024,
+    recall: async () => context.sceneInquiry_(spreadsheet, { action: 'sceneRecall' }).guidance,
+    record: async event => {
+      const request = { worker: 'box_1', runId, step: ++step, ...event };
+      const reply = context.sceneInquiry_(spreadsheet, request);
+      assert.equal(context.sceneInquiry_(spreadsheet, request).sceneMemory.goal, reply.sceneMemory.goal);
+      return reply.sceneMemory;
+    },
+    generate: async (instructions, input, maxTokens) => {
+      assert.ok(Buffer.byteLength(instructions + '\n\n' + input.trim()) + maxTokens + 128 <= 1024);
+      inputs.push(input);
+      return answers.shift();
+    },
+  });
+  assert.equal(answers.length, 0);
+  assert.match(inputs[0], /one version/);
+  for (const input of inputs.slice(1)) assert.match(input, /Frodo volunteers at the Council of Elrond/);
+  assert.match(inputs[3], /Frodo volunteers to carry the Ring/);
+  assert.match(inputs.at(-1), /carry the Ring to Mordor/);
+  assert.deepEqual(Array.from(tabs.get('Scene Inquiry').rows.slice(1), row => row[5]),
+    ['Goal', 'Question', 'Finding', 'Decision', 'Question', 'Finding', 'Decision', 'Description']);
+});
