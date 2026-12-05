@@ -46,19 +46,20 @@ export async function runSceneInquiry({ contextLimit, recall, record, generate }
   let completedEarly = false;
   for (let attempt = 0; attempt < 5; attempt++) {
     const canFinish = memory.findings.length >= 2;
-    const reply = await think(
-      'Compare the goal and findings. Ask one short question about a missing detail in this scene. End with ?. If you already know who matters and what happens, reply READY when allowed.',
-      70,
-      `READY allowed: ${canFinish ? 'yes' : 'no'}`,
-    );
-    if (canFinish && /^ready[.!]?$/i.test(reply.trim())) {
+    const focus = memory.findings.length === 0 ? 'who is in the scene' : 'what happens in the scene';
+    const instructions = canFinish
+      ? 'Ask one question about a missing detail. If the findings are enough to describe the scene, reply READY.'
+      : `Write one short question about ${focus}. End your question with ?.`;
+    const reply = await think(instructions, 70);
+    const ready = normalize(reply) === 'ready';
+    if (canFinish && ready) {
       await record({ phase: 'Decision', detail: 'The model has enough information to describe the scene.' });
       completedEarly = true;
       break;
     }
     const question = reply.trim().replace(/^question:\s*/i, '').split(/\r?\n/, 1)[0];
     const key = normalize(question);
-    if (!key || !question.endsWith('?') || question.length > 150 || asked.has(key)) {
+    if (ready || !key || !question.endsWith('?') || question.length > 150 || asked.has(key)) {
       await record({ phase: 'Decision', detail: 'Skipped an invalid or repeated question.', result: reply });
       continue;
     }
