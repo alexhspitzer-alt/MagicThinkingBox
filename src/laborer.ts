@@ -196,7 +196,9 @@ export function installLaborer(host: Host) {
           } else {
             const result = await host.generate(job, text => { output += text; element('queue-output').textContent = output; }, temperatureOverride, choices);
             finishReason = result.finishReason || ''; model = result.model;
-            if (!output.trim() || finishReason !== 'stop') { resultStatus = 'Needs review'; error = 'Empty, interrupted or truncated output.'; }
+            if (!output.trim() || finishReason !== 'stop') { resultStatus = 'Needs review'; error = finishReason === 'grammar_sampling_error'
+                ? 'The model sampler rejected a token during constrained decoding.'
+                : 'Empty, interrupted or truncated output.'; }
             if (job.format.toLowerCase() === 'json') {
               try { JSON.parse(output); } catch { resultStatus = 'Needs review'; error = 'Output is not valid JSON.'; }
             }

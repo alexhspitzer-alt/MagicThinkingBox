@@ -44,11 +44,30 @@ export class Inference {
   async generate(messages: Message[], onText: (text: string) => void, onUsage: (usage: CompletionUsage) => void, options: { system?: string | null; maxTokens?: number; temperature?: number; responseFormat?: ResponseFormat } = {}): Promise<string | null> {
     if (!this.engine) throw new Error('Load the model before sending a message.');
     return this.withWorkerFailure((async () => {
+      const request = {
+        messages: options.system === null ? messages : [{ role: 'system' as const, content: options.system ?? 'You are a helpful assistant. Answer clearly and honestly.' }, ...messages],
+        max_tokens: Math.min(this.maxOutputTokens, options.maxTokens ?? this.maxOutputTokens),
+        temperature: options.temperature ?? 0.7,
+      };
+      if (options.responseFormat) {
+        // The non-streaming request releases the engine lock even if sampling throws.
+        for (const topP of [undefined, 0.5]) {
+          try {
+            const result = await this.engine!.chat.completions.create({
+              ...request, response_format: options.responseFormat, top_p: topP,
+            });
+            const choice = result.choices[0];
+            if (choice?.message.content) onText(choice.message.content);
+            if (result.usage) onUsage(result.usage);
+            return choice?.finish_reason ?? null;
+          } catch (error) {
+            if (!String(error).includes('Grammar matcher rejected the newly sampled token.')) throw error;
+          }
+        }
+        return 'grammar_sampling_error';
+      }
       const stream = await this.engine!.chat.completions.create({
-        messages: options.system === null ? messages : [{ role: 'system', content: options.system ?? 'You are a helpful assistant. Answer clearly and honestly.' }, ...messages],
-        ...(options.responseFormat && { response_format: options.responseFormat }),
-        stream: true, stream_options: { include_usage: true },
-        max_tokens: Math.min(this.maxOutputTokens, options.maxTokens ?? this.maxOutputTokens), temperature: options.temperature ?? 0.7,
+        ...request, stream: true, stream_options: { include_usage: true },
       });
       let finishReason: string | null = null;
       for await (const chunk of stream) {
