@@ -284,14 +284,14 @@ element('scene-start').addEventListener('click', async () => {
         trace.append(item);
         return reply.sceneMemory;
       },
-      generate: async (instructions, input, maxTokens) => {
+      generate: async (instructions, input, maxTokens, choices) => {
         status.textContent = 'Thinking about the scene…';
         const limit = getModel(selected).contextTokens ?? CONTEXT_SIZE;
         const inputBytes = new TextEncoder().encode([instructions.trim(), input.trim()].filter(Boolean).join('\n\n')).length;
         const retryTokens = Math.max(maxTokens, Math.min(maxTokens * 2, limit - inputBytes - 128));
         for (const [tokens, temperature] of [[maxTokens, 0.1], [retryTokens, 0.4]]) {
           let output = '';
-          const reply = await generateJob({ id: 'scene-inquiry', instructions, input, maxTokens: tokens }, delta => { output += delta; }, temperature);
+          const reply = await generateJob({ id: 'scene-inquiry', instructions, input, maxTokens: tokens }, delta => { output += delta; }, temperature, choices);
           if (output.trim() && reply.finishReason === 'stop') return output.trim();
           const failure = output.trim() ? 'incomplete output' : 'empty output';
           const detail = `${reply.model} returned ${failure} (finish reason: ${reply.finishReason ?? 'unknown'}).`;

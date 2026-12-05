@@ -122,7 +122,7 @@ test('release cannot disturb completed work or another owner', () => {
   assert.equal(q2.data[1][9], next.lease); assert.equal(q2.data[1][1], 'Working');
 });
 
-test('scene inquiry uses saved findings, skips repeated questions and keeps one goal', async () => {
+test('scene inquiry uses saved findings and chooses two distinct subgoals', async () => {
   const { runSceneInquiry } = await import('../src/scene-inquiry.ts');
   const tabs = new Map();
   const spreadsheet = {
@@ -158,10 +158,10 @@ test('scene inquiry uses saved findings, skips repeated questions and keeps one 
   let step = 0;
   const inputs = [];
   const answers = [
-    'In the book The Fellowship of the Ring, Frodo volunteers at the Council of Elrond.',
-    'Who volunteers?', 'Frodo volunteers to carry the Ring.',
-    'Who volunteers?', 'Why does Frodo volunteer?', 'The council must find someone to carry the Ring to Mordor.',
-    'READY', 'At the Council of Elrond, Frodo offers to carry the Ring to Mordor.',
+    'The Fellowship of the Ring', 'Frodo volunteers at the Council of Elrond',
+    'people', 'Frodo is present.',
+    'people', 'action', 'Frodo offers to carry the Ring to Mordor.',
+    'At the Council of Elrond, Frodo offers to carry the Ring to Mordor.',
   ];
   await runSceneInquiry({
     contextLimit: 1024,
@@ -172,7 +172,8 @@ test('scene inquiry uses saved findings, skips repeated questions and keeps one 
       assert.equal(context.sceneInquiry_(spreadsheet, request).sceneMemory.goal, reply.sceneMemory.goal);
       return reply.sceneMemory;
     },
-    generate: async (instructions, input, maxTokens) => {
+    generate: async (instructions, input, maxTokens, choices) => {
+      if (choices) assert.equal(choices.includes('people'), inputs.length === 2);
       assert.ok(Buffer.byteLength(instructions + '\n\n' + input.trim()) + maxTokens + 128 <= 1024);
       inputs.push(input);
       return answers.shift();
@@ -180,9 +181,9 @@ test('scene inquiry uses saved findings, skips repeated questions and keeps one 
   });
   assert.equal(answers.length, 0);
   assert.match(inputs[0], /one version/);
-  for (const input of inputs.slice(1)) assert.match(input, /Frodo volunteers at the Council of Elrond/);
-  assert.match(inputs[3], /Frodo volunteers to carry the Ring/);
+  for (const input of inputs.slice(2)) assert.match(input, /Frodo volunteers at the Council of Elrond/);
+  assert.match(inputs[4], /Frodo is present/);
   assert.match(inputs.at(-1), /carry the Ring to Mordor/);
   assert.deepEqual(Array.from(tabs.get('Scene Inquiry').rows.slice(1), row => row[5]),
-    ['Goal', 'Question', 'Finding', 'Decision', 'Question', 'Finding', 'Decision', 'Description']);
+    ['Goal', 'Question', 'Finding', 'Decision', 'Question', 'Finding', 'Description']);
 });
