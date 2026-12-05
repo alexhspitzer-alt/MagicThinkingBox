@@ -216,7 +216,7 @@ element('clear').addEventListener('click', async () => {
   finally { busy = false; controls(); }
 });
 
-async function generateJob(job: Pick<Job, 'id' | 'instructions' | 'input' | 'maxTokens'>, onText: (text: string) => void, temperatureOverride?: number) {
+async function generateJob(job: Pick<Job, 'id' | 'instructions' | 'input' | 'maxTokens'>, onText: (text: string) => void, temperatureOverride?: number, choices?: readonly string[]) {
   if (!loaded || mode !== 'text') throw new Error('Load a text model to process jobs.');
   const requestedTokens = Math.floor(job.maxTokens);
   if (!Number.isFinite(requestedTokens) || requestedTokens < 1 || requestedTokens > 2048) throw new Error('Max output tokens must be between 1 and 2048.');
@@ -229,7 +229,9 @@ async function generateJob(job: Pick<Job, 'id' | 'instructions' | 'input' | 'max
   const temperature = temperatureOverride ?? assignedTemperature;
   const instructions = temperatureTag ? job.instructions.slice(temperatureTag[0].length).trim() : job.instructions.trim();
   const jobInput = comicJob ? job.input.trim().slice(0, 140) : job.input.trim();
-  const input = [instructions, jobInput].filter(Boolean).join('\n\n');
+  const choiceLiterals = choices?.map(choice => JSON.stringify(choice));
+  const choiceInstruction = choiceLiterals ? `Return exactly one of these choices: ${choiceLiterals.join(', ')}.` : '';
+  const input = [instructions, jobInput, choiceInstruction].filter(Boolean).join('\n\n');
   // Conservative byte bound; the runtime tokenizer remains authoritative.
   if (new TextEncoder().encode(input).length + tokens + 128 > limit) throw new Error('Job is too large for this model. Split the input into smaller rows.');
   const start = performance.now();
@@ -237,7 +239,10 @@ async function generateJob(job: Pick<Job, 'id' | 'instructions' | 'input' | 'max
   try {
     const finishReason = await inference.generate([{ role: 'user', content: input }], onText,
       usage => { element('speed').textContent = `${usage.extra.decode_tokens_per_s.toFixed(2)} tokens/s · ${usage.completion_tokens} tokens`; },
-      { system: null, maxTokens: tokens, temperature });
+      {
+        system: null, maxTokens: tokens, temperature,
+        responseFormat: choiceLiterals ? { type: 'grammar', grammar: `root ::= ${choiceLiterals.join(' | ')}` } : undefined,
+      });
     return { finishReason, model: selected };
   } finally { clearInterval(timer); ui.elapsed((performance.now() - start) / 1000); }
 }

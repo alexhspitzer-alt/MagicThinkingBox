@@ -87,3 +87,37 @@ test('the queue worker passes zero as an override and leaves blank temperatures 
     assert.equal(observed, expected);
   }
 });
+
+test('the queue enables fixed choices per job and requires an exact, complete answer', async () => {
+  const cases = [
+    { format: 'text', output: 'Any text', status: 'Done' },
+    { format: 'choice: YES | NO', choices: ['YES', 'NO'], output: 'YES', status: 'Done' },
+    { format: 'choice:A|B|C', choices: ['A', 'B', 'C'], output: 'B', status: 'Done' },
+    { format: 'choice:YES|NO', choices: ['YES', 'NO'], output: 'YES because', status: 'Needs review', error: /allowed choices/ },
+    { format: 'choice:YES|NO', choices: ['YES', 'NO'], output: 'YE', finishReason: 'length', status: 'Needs review', error: /truncated/ },
+    { format: 'choice:YES||NO', status: 'Needs review', error: /distinct, nonempty/ },
+    { format: 'choice:YES|YES', status: 'Needs review', error: /distinct, nonempty/ },
+  ];
+  for (const example of cases) {
+    let generationCalls = 0;
+    const h = await workerHarness((action, fields, { elements }) => {
+      if (action === 'claim') {
+        return { job: { id: 'job-1', instructions: 'Choose an answer.', input: '', format: example.format, maxTokens: 32, lease: fields.claimId } };
+      }
+      assert.equal(action, 'complete');
+      elements.get('queue-pause').click();
+      return { ok: true };
+    }, {}, async (job, write, override, choices) => {
+      generationCalls++;
+      assert.deepEqual(choices && [...choices], example.choices);
+      assert.equal(override, undefined);
+      write(example.output);
+      return { model: 'test', finishReason: example.finishReason ?? 'stop' };
+    });
+    assert.equal(generationCalls, Number(example.output !== undefined));
+    const complete = h.calls.at(-1);
+    assert.equal(complete.status, example.status);
+    assert.equal(complete.result, example.output ?? '');
+    if (example.error) assert.match(complete.error, example.error);
+  }
+});

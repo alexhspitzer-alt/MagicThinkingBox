@@ -1,4 +1,4 @@
-import { CreateWebWorkerMLCEngine, type MLCEngineInterface, type InitProgressReport, type CompletionUsage } from '@mlc-ai/web-llm';
+import { CreateWebWorkerMLCEngine, type MLCEngineInterface, type InitProgressReport, type CompletionUsage, type ResponseFormat } from '@mlc-ai/web-llm';
 import { MAX_OUTPUT_TOKENS, getModel } from './model';
 import { textConfig } from './text-model';
 import type { Message } from './persistence';
@@ -41,11 +41,12 @@ export class Inference {
     }));
   }
 
-  async generate(messages: Message[], onText: (text: string) => void, onUsage: (usage: CompletionUsage) => void, options: { system?: string | null; maxTokens?: number; temperature?: number } = {}): Promise<string | null> {
+  async generate(messages: Message[], onText: (text: string) => void, onUsage: (usage: CompletionUsage) => void, options: { system?: string | null; maxTokens?: number; temperature?: number; responseFormat?: ResponseFormat } = {}): Promise<string | null> {
     if (!this.engine) throw new Error('Load the model before sending a message.');
     return this.withWorkerFailure((async () => {
       const stream = await this.engine!.chat.completions.create({
         messages: options.system === null ? messages : [{ role: 'system', content: options.system ?? 'You are a helpful assistant. Answer clearly and honestly.' }, ...messages],
+        ...(options.responseFormat && { response_format: options.responseFormat }),
         stream: true, stream_options: { include_usage: true },
         max_tokens: Math.min(this.maxOutputTokens, options.maxTokens ?? this.maxOutputTokens), temperature: options.temperature ?? 0.7,
       });
